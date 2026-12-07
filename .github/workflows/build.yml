@@ -58,16 +58,10 @@ jobs:
       - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: esp-idf-nix
-          authToken: ${{ env.PUSH_CACHE == 'true' && secrets.CACHIX_AUTH_TOKEN || '' }}
-          skipPush: ${{ env.PUSH_CACHE != 'true' }}
-          # The free Cachix plan stores 5 GiB and evicts least recently used paths
-          # beyond it. Every shell for every system is about 7 GiB at the default
-          # zstd -2, which evicted most of them, and about 3 GiB at xz -9.
-          # xz -9 holds 675 MiB per upload; four at once fits the 7 GB macOS runner.
-          cachixArgs: --compression-method xz --compression-level 9 --jobs 4
-          # Upstream archives and Python wheels are build inputs that no shell
-          # needs. A path a shell does need is still pushed with its referrer.
-          pushFilter: '(\.tar\.(gz|xz|bz2)$|\.tgz$|\.zip$|-dist$)'
+          # Only substitute here; the last step publishes. The action's push daemon
+          # abandons its uploads once none reports progress for 60 seconds, which
+          # slow xz -9 uploads run into.
+          skipPush: true
 
       - name: Check flake
         run: |
@@ -100,3 +94,23 @@ jobs:
       - name: Build and run acceptance checks
         run: |
           nix flake check --no-write-lock-file --print-build-logs
+
+      - name: Publish to Cachix
+        if: env.PUSH_CACHE == 'true'
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          # The free Cachix plan stores 5 GiB and evicts least recently used paths
+          # beyond it. Every shell for every system is about 7 GiB at the default
+          # zstd -2, which evicted most of them, and about 3 GiB at xz -9.
+          # xz -9 holds 675 MiB per upload; four at once fits the 7 GB macOS runner.
+          nix build --no-link --print-out-paths --impure --expr '
+            let
+              flake = builtins.getFlake (toString ./.);
+              forSystem = outputs: builtins.attrValues (builtins.getAttr builtins.currentSystem outputs);
+            in
+            forSystem flake.packages
+            # inputDerivation depends on everything that nix develop realizes for a shell.
+            ++ map (shell: shell.inputDerivation) (forSystem flake.devShells)
+            ++ forSystem flake.checks
+          ' | cachix push --compression-method xz --compression-level 9 --jobs 4 esp-idf-nix

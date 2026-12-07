@@ -342,16 +342,18 @@ enters every development shell on native runners for all supported platforms:
 | `aarch64-linux` | `ubuntu-24.04-arm` |
 | `aarch64-darwin` | `macos-15` |
 
-Pushes to `main` in `Cbeck527/esp-idf-nix` publish build results and their dependencies
-to Cachix. Pull requests build with read-only cache access. The workflow also
+Once the checks pass, pushes to `main` in `Cbeck527/esp-idf-nix` publish every package,
+everything the development shells need, and the check results to Cachix. Pull
+requests build with read-only cache access. The workflow also
 supports manual runs; it evaluates the package and shell graph, then runs the
 runtime, archive, profile-state, EIM help, and per-target firmware checks.
 Only runs on the upstream `main` branch publish.
 
 The free Cachix plan stores 5 GiB and evicts the least recently used paths beyond
 that. To keep every shell for every platform inside the limit, CI compresses with
-`xz -9` instead of Cachix's default `zstd -2`, and does not publish upstream
-archives or Python wheels, which are only build inputs.
+`xz -9` instead of Cachix's default `zstd -2`, and does not publish build inputs
+such as upstream archives or Python wheels. Compressing a new toolchain takes tens
+of minutes, so a run that publishes one is slow.
 
 Every CI runner uses `sandbox = true` with `sandbox-fallback = false`. Reproduce
 the acceptance check locally with the same settings:
