@@ -60,6 +60,14 @@ jobs:
           name: esp-idf-nix
           authToken: ${{ env.PUSH_CACHE == 'true' && secrets.CACHIX_AUTH_TOKEN || '' }}
           skipPush: ${{ env.PUSH_CACHE != 'true' }}
+          # The free Cachix plan stores 5 GiB and evicts least recently used paths
+          # beyond it. Every shell for every system is about 7 GiB at the default
+          # zstd -2, which evicted most of them, and about 3 GiB at xz -9.
+          # xz -9 holds 675 MiB per upload; four at once fits the 7 GB macOS runner.
+          cachixArgs: --compression-method xz --compression-level 9 --jobs 4
+          # Upstream archives and Python wheels are build inputs that no shell
+          # needs. A path a shell does need is still pushed with its referrer.
+          pushFilter: '(\.tar\.(gz|xz|bz2)$|\.tgz$|\.zip$|-dist$)'
 
       - name: Check flake
         run: |

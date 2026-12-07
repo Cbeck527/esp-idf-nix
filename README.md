@@ -348,6 +348,11 @@ supports manual runs; it evaluates the package and shell graph, then runs the
 runtime, archive, profile-state, EIM help, and per-target firmware checks.
 Only runs on the upstream `main` branch publish.
 
+The free Cachix plan stores 5 GiB and evicts the least recently used paths beyond
+that. To keep every shell for every platform inside the limit, CI compresses with
+`xz -9` instead of Cachix's default `zstd -2`, and does not publish upstream
+archives or Python wheels, which are only build inputs.
+
 Every CI runner uses `sandbox = true` with `sandbox-fallback = false`. Reproduce
 the acceptance check locally with the same settings:
 
